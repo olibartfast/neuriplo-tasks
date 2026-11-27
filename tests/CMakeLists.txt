@@ -120,6 +120,13 @@ target_link_libraries(test_task_pipeline ${TEST_LIBS})
 add_executable(test_yolo_postprocessor test_yolo_postprocessor.cpp)
 target_link_libraries(test_yolo_postprocessor ${TEST_LIBS})
 
+add_executable(test_yolo_direct test_yolo_direct.cpp)
+target_link_whole_archive(test_yolo_direct neuriplo-tasks)
+target_link_libraries(test_yolo_direct
+    GTest::GTest
+    GTest::Main
+)
+
 add_executable(test_rtdetr_postprocessor test_rtdetr_postprocessor.cpp)
 target_link_libraries(test_rtdetr_postprocessor ${TEST_LIBS})
 
@@ -233,18 +240,18 @@ target_link_libraries(test_monocular_3d_detection
     GTest::Main
 )
 
-# Docs/code contract: every quoted alias in README Supported Model Types block
-# must route via TaskFactory. Locks neuriplo-tasks/README.md to task_factory.cpp.
-add_executable(test_readme_model_types test_readme_model_types.cpp)
-target_link_whole_archive(test_readme_model_types neuriplo-tasks)
-target_link_libraries(test_readme_model_types
+# Factory contract: every quoted alias in the README Supported Model Types block
+# must route via TaskFactory. Locks README.md to task_factory.cpp.
+add_executable(test_factory_aliases test_factory_aliases.cpp)
+target_link_whole_archive(test_factory_aliases neuriplo-tasks)
+target_link_libraries(test_factory_aliases
     GTest::GTest
     GTest::Main
 )
 # Paths are relative to this tests/ directory so they resolve correctly whether
 # neuriplo-tasks is the top-level project or a FetchContent sub-project of another
 # repo (CMAKE_SOURCE_DIR would point at the consumer's root in the latter case).
-target_compile_definitions(test_readme_model_types
+target_compile_definitions(test_factory_aliases
     PRIVATE
         NEURIPLO_TASKS_README_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../README.md"
         NEURIPLO_TASKS_TASK_FACTORY_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../src/core/task_factory.cpp"
@@ -271,6 +278,7 @@ add_test(NAME test_task_interface COMMAND test_task_interface)
 add_test(NAME test_task_factory COMMAND test_task_factory)
 add_test(NAME test_task_pipeline COMMAND test_task_pipeline)
 add_test(NAME test_yolo_postprocessor COMMAND test_yolo_postprocessor)
+add_test(NAME test_yolo_direct COMMAND test_yolo_direct)
 add_test(NAME test_rtdetr_postprocessor COMMAND test_rtdetr_postprocessor)
 add_test(NAME test_yolo_segmentation_postprocessor COMMAND test_yolo_segmentation_postprocessor)
 add_test(NAME test_bbox_processor COMMAND test_bbox_processor)
@@ -287,7 +295,7 @@ add_test(NAME test_image_input_type COMMAND test_image_input_type)
 add_test(NAME test_edgecrafter COMMAND test_edgecrafter)
 add_test(NAME test_gaze_estimation COMMAND test_gaze_estimation)
 add_test(NAME test_monocular_3d_detection COMMAND test_monocular_3d_detection)
-add_test(NAME test_readme_model_types COMMAND test_readme_model_types)
+add_test(NAME test_factory_aliases COMMAND test_factory_aliases)
 if(NEURIPLO_TASKS_WITH_STB)
     add_test(NAME test_stb_io COMMAND test_stb_io)
 endif()

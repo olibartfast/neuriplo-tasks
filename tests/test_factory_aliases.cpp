@@ -85,7 +85,7 @@ ModelInfo makeValidModelInfo() {
 
 } // namespace
 
-TEST(ReadmeModelTypesContract, MarkersArePresent) {
+TEST(FactoryAliases, MarkersArePresent) {
     const std::string readme = readFile(NEURIPLO_TASKS_README_PATH);
     ASSERT_FALSE(readme.empty()) << "README not readable at " << NEURIPLO_TASKS_README_PATH;
     EXPECT_NE(readme.find(kMarkerStart), std::string::npos);
@@ -93,7 +93,7 @@ TEST(ReadmeModelTypesContract, MarkersArePresent) {
 }
 
 // Forward direction: every alias documented in the README routes via TaskFactory.
-TEST(ReadmeModelTypesContract, EveryQuotedAliasRoutesViaTaskFactory) {
+TEST(FactoryAliases, EveryQuotedAliasRoutesViaTaskFactory) {
     const std::string readme = readFile(NEURIPLO_TASKS_README_PATH);
     ASSERT_FALSE(readme.empty());
 
@@ -123,7 +123,7 @@ TEST(ReadmeModelTypesContract, EveryQuotedAliasRoutesViaTaskFactory) {
 // substring matchers that never route on their own, and "resnet"/"tensorflow"
 // are prefix/substring matchers documented in README prose rather than as
 // quoted table rows.
-TEST(ReadmeModelTypesContract, EveryFactoryKeyIsDocumentedInReadme) {
+TEST(FactoryAliases, EveryFactoryKeyIsDocumentedInReadme) {
     static const std::set<std::string> kRoutingFragments = {"seg", "pose", "depth",    "splat",     "resnet",
                                                             "kpt", "det",  "keypoint", "tensorflow"};
 
