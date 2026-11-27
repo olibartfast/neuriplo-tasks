@@ -2,61 +2,64 @@
 
 All notable changes to this project will be documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
 ### Added
-- Add Depth Anything 3 relative-depth support (`da3-small`, `da3mono-large`,
+- Gaze estimation task: `GazeEstimationTask` (`gaze`, `ethxgaze*`, `gazetr*`)
+  with `GazePreprocessor` (ImageNet 224 face crop) and `GazePostprocessor`
+  decoding `[B,2]` pitch/yaw or `[B,3]` gaze vectors in the ETH-XGaze/OpenGaze
+  angle convention, verified against `hysts/ptgaze-eth-xgaze-resnet18` (see
+  `export/gaze_estimation/`). Appends `GazeEstimation` to `Result` and
+  `TaskType` without renumbering existing alternatives.
+- Monocular 3D detection task: `Monocular3DDetectionTask` (`urbanomni*`,
+  `monocular3d*`, `mono3d`) with YOLO letterbox preprocessing and a
+  YOLO-pose-style single-tensor cuboid decoder (`kd=2/3` corner values,
+  channels-first/rows/end-to-end rows, ground-first order), verified against
+  `urbanomnidetect_yolo11n-p2_640` (see `export/monocular_3d_detection/`).
+  Appends `Monocular3DDetection` to `Result` and `TaskType` without renumbering
+  existing alternatives.
+- LightGlue keypoint-matching decoder, verified against
+  `thomasonzhou/superpoint-lightglue`. `LightGluePreprocessor` packs the pair
+  into the export's single `images [2, C, H, W]` input (grayscale for
+  SuperPoint, channel count from the model shape) and `LightGluePostprocessor`
+  decodes `keypoints [2, K, 2]` (input-space pixels), `matches [M, 3]`
+  (`[pair_index, source, target]`) and `mscores [M]`, rescaling to each original
+  image, filtering by `TaskConfig::confidence_threshold`, and decoding
+  zero-match outputs as an empty correspondence list. MatchAnything remains
+  undecoded.
+- FlexGlue keypoint-matching decoder (`flexglue*`), verified against the
+  `cvg/FlexGlue` v0.1 release (`flexglue_descriptor.onnx` +
+  `flexglue_matcher.onnx`). `FlexGluePreprocessor` emits one RGB `[0, 1]`
+  descriptor buffer per image; `FlexGluePostprocessor` decodes
+  `matches0`/`mscores0` with the externally detected keypoints forwarded as
+  tensors (corner-origin original pixels, passed through unscaled).
+- Depth Anything 3 relative-depth support (`da3-small`, `da3mono-large`,
   `depth-anything-3`): `DepthAnything3Preprocessor` (504 default, ImageNet),
   shared `[1,H,W]` postprocessing via `DepthAnythingV2Postprocessor`,
   factory routing, and an export setup guide. Metric/nested variants are
   rejected until focal-length scaling is plumbed through.
-- Add FlexGlue keypoint-matching decoder, verified against `cvg/FlexGlue` v0.1
-  release (`flexglue_descriptor.onnx` + `flexglue_matcher.onnx`).
-  `FlexGluePreprocessor` emits one RGB `[0, 1]` descriptor buffer per image;
-  `FlexGluePostprocessor` decodes `matches0`/`mscores0` with the externally
-  detected keypoints forwarded as tensors (corner-origin original pixels,
-  passed through unscaled).
-- Add opt-in RT-DETR ONNX export adapter for OpenCV 5: expand constant-vector
-  MatMul into matrix MatMul with equivalent squeeze operations; preserve model
-  I/O and keep the original artifact.
-- Add LightGlue keypoint-matching decoder, verified against
-  `thomasonzhou/superpoint-lightglue`. `LightGluePreprocessor` packs the pair into
-  the export's single `images [2, C, H, W]` input (grayscale for SuperPoint,
-  channel count from the model shape) and `LightGluePostprocessor` decodes
-  `keypoints [2, K, 2]` (input-space pixels), `matches [M, 3]`
-  (`[pair_index, source, target]`) and `mscores [M]`, rescaling to each original
-  image and filtering by `TaskConfig::confidence_threshold`. MatchAnything remains
-  undecoded.
-- Add video classification families: V-JEPA 2 (`vjepa*`), VideoPrism (`videoprism*`), and
-  PE Video (`pevideo*`). Each has a preprocessor matching the transformers processor:
-  V-JEPA 2 resizes the shortest edge to `crop*256/224` (292), center-crops, and applies
-  ImageNet normalization; VideoPrism resizes straight to 288x288 with bicubic sampling,
-  rescales to `[0,1]`, and applies no mean/std; PE Video resizes to 336x336 and
-  normalizes with mean/std 0.5. Frames per clip come from the model's 5D input shape.
-  PE Video is a video-text contrastive encoder, so its classification path needs a
-  fixed-vocabulary ONNX export with baked text embeddings (see
-  `export/video_classification/`).
-- Add gaze estimation: `GazeEstimationTask` (`gaze`, `ethxgaze*`, `gazetr*`) with
-  `GazePreprocessor` (ImageNet 224 face crop) and `GazePostprocessor` decoding
-  `[B,2]` pitch/yaw or `[B,3]` gaze vectors in the ETH-XGaze/OpenGaze angle
-  convention, verified against a `hysts/ptgaze-eth-xgaze-resnet18` export (see
-  `export/gaze_estimation/`).
-- Add monocular 3D detection: `Monocular3DDetectionTask` (`urbanomni*`,
-  `monocular3d*`, `mono3d`) with YOLO letterbox preprocessing and a
-  YOLO-pose-style single-tensor cuboid decoder (kd=2/3 corner values,
-  channels-first/rows/end-to-end rows, ground-first order), verified against an
-  `urbanomnidetect_yolo11n-p2_640` export (see
-  `export/monocular_3d_detection/`). `Monocular3DDetection` is appended to
-  `Result` and `TaskType` without renumbering existing alternatives.
+- Video classification families: V-JEPA 2 (`vjepa*`), VideoPrism
+  (`videoprism*`), and PE Video (`pevideo*`), with preprocessors matching their
+  `transformers` processors and clip length derived from the model's 5D input
+  shape:
+  - V-JEPA 2: shortest-edge resize to `crop*256/224` (292), center crop, and
+    ImageNet normalization.
+  - VideoPrism: bicubic resize to 288x288, `[0,1]` rescaling, no mean/std.
+  - PE Video: resize to 336x336, mean/std `0.5`; requires a fixed-vocabulary
+    ONNX export with baked text embeddings (see `export/video_classification/`).
+- Opt-in RT-DETR ONNX export adapter for OpenCV 5: expands constant-vector
+  `MatMul` into matrix `MatMul` with equivalent `Squeeze` operations while
+  preserving model I/O and keeping the original artifact.
 
 ### Removed
-- Remove optional OpenCV interop (`vision-opencv`) adapter target, its sources,
-  tests, and CMake plumbing; the library builds dependency-free.
-
-### Fixed
-- Fix valid LightGlue zero-match outputs to decode as an empty correspondence list.
+- **Breaking:** Remove optional OpenCV interop (`vision-opencv`) adapter
+  target (available since 0.6.0), its sources, tests, and CMake plumbing; the
+  library now builds completely dependency-free. Consumers at an OpenCV
+  boundary should construct `vision::ImageView`/`vision::Image` directly from
+  contiguous buffers instead of linking the adapter.
 
 ## [0.8.5] - 2026-11-03
 
@@ -196,7 +199,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Removed
 - Completed implementation roadmaps and retired planning documents; batch documentation now stands on its own as current consumer guidance.
 
-
 ## [0.5.0] - 2026-06-24
 
 ### Added
@@ -214,14 +216,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `target_link_whole_archive` wiring for post-merge tests.
 - `export/pose_estimation/rfdetr/export_keypoint.py` keypoint exporter.
 
+### Changed
+- CI gained a PR branch-policy workflow and link linting.
+
 ### Fixed
 - Pose uncertainty reduction is clamped so keypoint scores can no longer exceed 1.0.
 - RF-DETR keypoint export made compatible with the rfdetr export API.
 - Windows CI: OpenCV DLL directory added to PATH; the windows-2022 runner is
   pinned and uses pre-built OpenCV binaries.
-
-### Changed
-- CI gained a PR branch-policy workflow and link linting.
 
 ## [0.4.1] - 2026-06-14
 
@@ -230,16 +232,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Object detection tasks now handle YOLO models with a generic `size` input (no explicit anchor count) without crashing.
 
 ## [0.4.0] - 2026-06-07
-
-### Changed
-- **Repository and API rename:** `vision-core` → `neuriplo-tasks`.
-  C++ namespace `vision_core` → `neuriplo_tasks`; public include root
-  `vision-core/...` → `neuriplo/tasks/...`; CMake project/target/package
-  `vision-core` → `neuriplo-tasks`; version env `VISION_CORE_VERSION` →
-  `NEURIPLO_TASKS_VERSION`. Task contracts, result schema, tensor shapes, and
-  model type strings are unchanged.
-- Documentation updated to reference renamed siblings (`neuriplo-infer`,
-  `neuriplo-track`).
 
 ### Added
 - Batch processing utilities: `batch_types.hpp`, `batchPreprocess`, `batchPostprocess`
@@ -250,6 +242,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - CI Valgrind job for Debug test binaries with strict definite/indirect leak and memory-error checks
 
 ### Changed
+- **Repository and API rename:** `vision-core` → `neuriplo-tasks`.
+  C++ namespace `vision_core` → `neuriplo_tasks`; public include root
+  `vision-core/...` → `neuriplo/tasks/...`; CMake project/target/package
+  `vision-core` → `neuriplo-tasks`; version env `VISION_CORE_VERSION` →
+  `NEURIPLO_TASKS_VERSION`. Task contracts, result schema, tensor shapes, and
+  model type strings are unchanged.
+- Documentation updated to reference renamed siblings (`neuriplo-infer`,
+  `neuriplo-track`).
 - TaskFactory registry now uses named `TaskDescriptor` entries grouped by task family, with additional boundary tests for routing precedence.
 
 ## [0.3.2] - 2026-05-28
