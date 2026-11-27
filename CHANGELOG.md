@@ -6,24 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-- Depth Anything 3 relative-depth support (`da3-small`, `da3mono-large`,
+### Added
+- Add Depth Anything 3 relative-depth support (`da3-small`, `da3mono-large`,
   `depth-anything-3`): `DepthAnything3Preprocessor` (504 default, ImageNet),
   shared `[1,H,W]` postprocessing via `DepthAnythingV2Postprocessor`,
   factory routing, and an export setup guide. Metric/nested variants are
   rejected until focal-length scaling is plumbed through.
-- Decode valid LightGlue zero-match outputs as an empty correspondence list.
-- FlexGlue keypoint-matching decoder, verified against `cvg/FlexGlue` v0.1
+- Add FlexGlue keypoint-matching decoder, verified against `cvg/FlexGlue` v0.1
   release (`flexglue_descriptor.onnx` + `flexglue_matcher.onnx`).
   `FlexGluePreprocessor` emits one RGB `[0, 1]` descriptor buffer per image;
   `FlexGluePostprocessor` decodes `matches0`/`mscores0` with the externally
   detected keypoints forwarded as tensors (corner-origin original pixels,
   passed through unscaled).
-
-### Added
-- Opt-in RT-DETR ONNX export adapter for OpenCV 5: expand constant-vector
+- Add opt-in RT-DETR ONNX export adapter for OpenCV 5: expand constant-vector
   MatMul into matrix MatMul with equivalent squeeze operations; preserve model
   I/O and keep the original artifact.
-- LightGlue keypoint-matching decoder, verified against
+- Add LightGlue keypoint-matching decoder, verified against
   `thomasonzhou/superpoint-lightglue`. `LightGluePreprocessor` packs the pair into
   the export's single `images [2, C, H, W]` input (grayscale for SuperPoint,
   channel count from the model shape) and `LightGluePostprocessor` decodes
@@ -31,7 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (`[pair_index, source, target]`) and `mscores [M]`, rescaling to each original
   image and filtering by `TaskConfig::confidence_threshold`. MatchAnything remains
   undecoded.
-- Video classification families: V-JEPA 2 (`vjepa*`), VideoPrism (`videoprism*`), and
+- Add video classification families: V-JEPA 2 (`vjepa*`), VideoPrism (`videoprism*`), and
   PE Video (`pevideo*`). Each has a preprocessor matching the transformers processor:
   V-JEPA 2 resizes the shortest edge to `crop*256/224` (292), center-crops, and applies
   ImageNet normalization; VideoPrism resizes straight to 288x288 with bicubic sampling,
@@ -40,18 +38,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   PE Video is a video-text contrastive encoder, so its classification path needs a
   fixed-vocabulary ONNX export with baked text embeddings (see
   `export/video_classification/`).
-- Gaze estimation: `GazeEstimationTask` (`gaze`, `ethxgaze*`, `gazetr*`) with
+- Add gaze estimation: `GazeEstimationTask` (`gaze`, `ethxgaze*`, `gazetr*`) with
   `GazePreprocessor` (ImageNet 224 face crop) and `GazePostprocessor` decoding
   `[B,2]` pitch/yaw or `[B,3]` gaze vectors in the ETH-XGaze/OpenGaze angle
   convention, verified against a `hysts/ptgaze-eth-xgaze-resnet18` export (see
   `export/gaze_estimation/`).
-- Monocular 3D detection: `Monocular3DDetectionTask` (`urbanomni*`,
+- Add monocular 3D detection: `Monocular3DDetectionTask` (`urbanomni*`,
   `monocular3d*`, `mono3d`) with YOLO letterbox preprocessing and a
   YOLO-pose-style single-tensor cuboid decoder (kd=2/3 corner values,
   channels-first/rows/end-to-end rows, ground-first order), verified against an
   `urbanomnidetect_yolo11n-p2_640` export (see
   `export/monocular_3d_detection/`). `Monocular3DDetection` is appended to
   `Result` and `TaskType` without renumbering existing alternatives.
+
+### Removed
+- Remove optional OpenCV interop (`vision-opencv`) adapter target, its sources,
+  tests, and CMake plumbing; the library builds dependency-free.
+
+### Fixed
+- Fix valid LightGlue zero-match outputs to decode as an empty correspondence list.
 
 ## [0.8.5] - 2026-11-03
 
@@ -314,6 +319,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 [Unreleased]: https://github.com/olibartfast/neuriplo-tasks/compare/v0.8.5...HEAD
 [0.8.5]: https://github.com/olibartfast/neuriplo-tasks/compare/v0.8.4...v0.8.5
+[0.8.4]: https://github.com/olibartfast/neuriplo-tasks/compare/v0.8.3...v0.8.4
+[0.8.3]: https://github.com/olibartfast/neuriplo-tasks/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/olibartfast/neuriplo-tasks/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/olibartfast/neuriplo-tasks/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/olibartfast/neuriplo-tasks/compare/v0.7.0...v0.8.0
@@ -328,6 +335,3 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [0.3.0]: https://github.com/olibartfast/neuriplo-tasks/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/olibartfast/neuriplo-tasks/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/olibartfast/neuriplo-tasks/releases/tag/v0.1.0
-
-[0.8.4]: https://github.com/olibartfast/neuriplo-tasks/compare/v0.8.3...v0.8.4
-[0.8.3]: https://github.com/olibartfast/neuriplo-tasks/compare/v0.8.2...v0.8.3
