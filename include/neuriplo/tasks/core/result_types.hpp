@@ -1,8 +1,12 @@
 #pragma once
 
+#define NEURIPLO_TASKS_HAS_GAZE_ESTIMATION 1
+#define NEURIPLO_TASKS_HAS_MONOCULAR_3D 1
+
 #include "neuriplo/tasks/core/bounding_box.hpp"
 #include "neuriplo/tasks/core/image_matrix.hpp"
 #include "neuriplo/tasks/core/segmentation_types.hpp"
+#include "neuriplo/tasks/monocular_3d_detection/monocular_3d_detection_types.hpp"
 
 #include <array>
 #include <cstdint>
@@ -135,6 +139,21 @@ struct PoseEstimation {
 };
 
 /**
+ * @brief Gaze estimation result structure
+ *
+ * Gaze estimation predicts where a person is looking. It is distinct from
+ * PoseEstimation, which represents 2D human skeletal keypoints.
+ */
+struct GazeEstimation {
+    float pitch{0.0f};                ///< Vertical gaze angle in radians when available
+    float yaw{0.0f};                  ///< Horizontal gaze angle in radians when available
+    std::array<float, 3> direction{}; ///< Normalized 3D gaze direction [x, y, z]
+    float confidence{0.0f};           ///< Optional model confidence [0.0, 1.0]
+
+    GazeEstimation() = default;
+};
+
+/**
  * @brief Depth estimation result structure
  */
 struct DepthEstimation {
@@ -209,9 +228,9 @@ struct ImageUnderstanding {
 /**
  * @brief Result variant type to hold any task result
  */
-using Result =
-    std::variant<Classification, Detection, OpenVocabDetection, InstanceSegmentation, OpticalFlow, VideoClassification,
-                 PoseEstimation, DepthEstimation, GaussianSplatting, ImageUnderstanding, KeypointMatching>;
+using Result = std::variant<Classification, Detection, OpenVocabDetection, InstanceSegmentation, OpticalFlow,
+                            VideoClassification, PoseEstimation, DepthEstimation, GaussianSplatting, ImageUnderstanding,
+                            KeypointMatching, GazeEstimation, Monocular3DDetection>;
 
 /**
  * @brief Optional visitor helper for Result (forwards to std::visit).
@@ -241,7 +260,9 @@ enum class TaskType : uint8_t {
     OpenVocabDetection,
     GaussianSplatting,
     ImageUnderstanding,
-    KeypointMatching
+    KeypointMatching,
+    GazeEstimation,
+    Monocular3DDetection
 };
 
 } // namespace neuriplo_tasks

@@ -7,9 +7,7 @@ on:
       - 'export/**'
       - 'docs/**'
       - 'specs/**'
-      - '.claude/**/*.md'
       - 'AGENTS.md'
-      - 'CLAUDE.md'
       - 'CHANGELOG.md'
       - 'PRE_COMMIT_GUIDE.md'
   pull_request:
@@ -18,25 +16,29 @@ on:
       - 'export/**'
       - 'docs/**'
       - 'specs/**'
-      - '.claude/**/*.md'
       - 'AGENTS.md'
-      - 'CLAUDE.md'
       - 'CHANGELOG.md'
       - 'PRE_COMMIT_GUIDE.md'
 
 jobs:
   format-check:
     name: Format Check
-    # ubuntu-latest moved to 26.04, which no longer ships clang-format-18.
-    # Pin until the repo's pinned clang-18 toolchain moves to 19+.
+    # clang-format is pinned via pip for distro independence.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install clang-format
+        run: pip install clang-format==21.1.8
+
       - name: Check formatting
         run: |
           find src include tests -name '*.cpp' -o -name '*.hpp' | \
-            xargs clang-format-18 --dry-run --Werror
+            xargs clang-format --dry-run --Werror
 
   clang-tidy:
     name: Clang-Tidy
@@ -48,7 +50,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libopencv-dev ninja-build
+          sudo apt-get install -y ninja-build
 
       - name: Set up ccache
         uses: hendrikmuhs/ccache-action@v1
@@ -56,7 +58,7 @@ jobs:
           key: ${{ github.job }}-${{ runner.os }}
 
       - name: Generate compile_commands.json
-        run: cmake -S . -B build -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DNEURIPLO_TASKS_WITH_OPENCV=ON
+        run: cmake -S . -B build -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       - name: Run clang-tidy
         run: |
@@ -91,7 +93,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libopencv-dev ninja-build
+          sudo apt-get install -y ninja-build
 
       - name: Set up ccache
         uses: hendrikmuhs/ccache-action@v1
@@ -99,7 +101,7 @@ jobs:
           key: ${{ github.job }}-${{ runner.os }}
 
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DBUILD_TESTS=ON -DNEURIPLO_TASKS_WITH_OPENCV=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+        run: cmake -S . -B build -G Ninja -DBUILD_TESTS=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       - name: Build
         run: cmake --build build --parallel
@@ -116,7 +118,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libopencv-dev valgrind
+          sudo apt-get install -y valgrind
 
       - name: Configure
         run: cmake -S . -B build-valgrind -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON
@@ -159,7 +161,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libopencv-dev ninja-build
+          sudo apt-get install -y ninja-build
 
       - name: Set up ccache
         uses: hendrikmuhs/ccache-action@v1
@@ -178,36 +180,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Cache OpenCV
-        id: cache-opencv
-        uses: actions/cache@v4
-        with:
-          path: C:\opencv
-          key: opencv-4.12.0-windows-x64-v1
-
-      - name: Install OpenCV (pre-built)
-        if: steps.cache-opencv.outputs.cache-hit != 'true'
-        shell: pwsh
-        run: |
-          Invoke-WebRequest -Uri "https://github.com/opencv/opencv/releases/download/4.12.0/opencv-4.12.0-windows.exe" -OutFile opencv.exe
-          7z x opencv.exe -oC:\opencv -y
-
       - name: Configure CMake
         shell: pwsh
         run: |
           cmake -S . -B build `
             -DBUILD_TESTS=ON `
-            -DWERROR=ON `
-            -DNEURIPLO_TASKS_WITH_OPENCV=ON `
-            -DOpenCV_DIR="C:\opencv\opencv\build"
-
-      - name: Add OpenCV DLLs to PATH
-        shell: pwsh
-        run: |
-          $binDir = Get-ChildItem -Path "C:\opencv\opencv\build\x64" -Directory |
-            Where-Object { $_.Name -like "vc*" } |
-            Select-Object -First 1
-          "$($binDir.FullName)\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+            -DWERROR=ON
 
       - name: Build (Release)
         run: cmake --build build --config Release --parallel

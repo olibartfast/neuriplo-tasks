@@ -18,7 +18,6 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # Options
 option(BUILD_TESTS "Build tests" OFF)
 option(NEURIPLO_TASKS_WITH_STB "Enable stb image I/O helpers" ON)
-option(NEURIPLO_TASKS_WITH_OPENCV "Enable optional OpenCV interop adapter" OFF)
 
 # --- Compiler Warnings (applied to project targets only, not third-party) ---
 set(PROJECT_WARNING_FLAGS
@@ -57,10 +56,6 @@ if(SANITIZERS)
     endif()
 endif()
 
-if(NEURIPLO_TASKS_WITH_OPENCV)
-    find_package(OpenCV REQUIRED COMPONENTS core)
-endif()
-
 # All library sources - UNIFIED ARCHITECTURE
 set(CORE_SOURCES
     # Core
@@ -96,8 +91,11 @@ set(CORE_SOURCES
     src/keypoint_matching/keypoint_matching_task.cpp
     src/keypoint_matching/keypoint_matching_preprocessor.cpp
     src/keypoint_matching/superglue_preprocessor.cpp
+    src/keypoint_matching/lightglue_preprocessor.cpp
     src/keypoint_matching/superglue_postprocessor.cpp
     src/keypoint_matching/lightglue_postprocessor.cpp
+    src/keypoint_matching/flexglue_preprocessor.cpp
+    src/keypoint_matching/flexglue_postprocessor.cpp
     src/keypoint_matching/matchanything_postprocessor.cpp
     src/open_vocab_detection/clip_tokenizer.cpp
     src/open_vocab_detection/open_vocab_detection_task.cpp
@@ -112,6 +110,11 @@ set(CORE_SOURCES
     src/video_classification/video_classification_task.cpp
     src/video_classification/video_classification_preprocessor.cpp
     src/video_classification/video_classification_postprocessor.cpp
+    src/gaze_estimation/gaze_estimation_task.cpp
+    src/gaze_estimation/gaze_estimation_preprocessor.cpp
+    src/gaze_estimation/gaze_estimation_postprocessor.cpp
+    src/monocular_3d_detection/monocular_3d_detection_task.cpp
+    src/monocular_3d_detection/monocular_3d_detection_postprocessor.cpp
 
     # Preprocessors (still separate as they're reusable)
     src/object_detection/detection_preprocessor.cpp
@@ -175,8 +178,11 @@ set(CORE_HEADERS
     include/neuriplo/tasks/keypoint_matching/keypoint_matching_preprocessor.hpp
     include/neuriplo/tasks/keypoint_matching/keypoint_matching_postprocessor.hpp
     include/neuriplo/tasks/keypoint_matching/superglue_preprocessor.hpp
+    include/neuriplo/tasks/keypoint_matching/lightglue_preprocessor.hpp
     include/neuriplo/tasks/keypoint_matching/superglue_postprocessor.hpp
     include/neuriplo/tasks/keypoint_matching/lightglue_postprocessor.hpp
+    include/neuriplo/tasks/keypoint_matching/flexglue_preprocessor.hpp
+    include/neuriplo/tasks/keypoint_matching/flexglue_postprocessor.hpp
     include/neuriplo/tasks/keypoint_matching/matchanything_postprocessor.hpp
     include/neuriplo/tasks/open_vocab_detection/clip_tokenizer.hpp
     include/neuriplo/tasks/open_vocab_detection/open_vocab_detection_task.hpp
@@ -193,6 +199,12 @@ set(CORE_HEADERS
     include/neuriplo/tasks/video_classification/video_classification_task.hpp
     include/neuriplo/tasks/video_classification/video_classification_preprocessor.hpp
     include/neuriplo/tasks/video_classification/video_classification_postprocessor.hpp
+    include/neuriplo/tasks/gaze_estimation/gaze_estimation_task.hpp
+    include/neuriplo/tasks/gaze_estimation/gaze_estimation_preprocessor.hpp
+    include/neuriplo/tasks/gaze_estimation/gaze_estimation_postprocessor.hpp
+    include/neuriplo/tasks/monocular_3d_detection/monocular_3d_detection_types.hpp
+    include/neuriplo/tasks/monocular_3d_detection/monocular_3d_detection_task.hpp
+    include/neuriplo/tasks/monocular_3d_detection/monocular_3d_detection_postprocessor.hpp
 
     # Preprocessor Headers (still separate as they're reusable)
     include/neuriplo/tasks/object_detection/detection_preprocessor.hpp
@@ -265,23 +277,6 @@ if(NEURIPLO_TASKS_WITH_STB)
     list(APPEND NEURIPLO_TASKS_INSTALL_TARGETS neuriplo-tasks-vision-stb)
 endif()
 
-if(NEURIPLO_TASKS_WITH_OPENCV)
-    add_library(neuriplo-tasks-vision-opencv src/core/vision/opencv_adapter.cpp)
-    add_library(neuriplo-tasks::vision-opencv ALIAS neuriplo-tasks-vision-opencv)
-    target_link_libraries(neuriplo-tasks-vision-opencv PUBLIC neuriplo-tasks opencv_core)
-    set_target_properties(neuriplo-tasks-vision-opencv PROPERTIES EXPORT_NAME vision-opencv)
-    target_include_directories(neuriplo-tasks-vision-opencv PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:include>)
-    target_compile_features(neuriplo-tasks-vision-opencv PUBLIC cxx_std_17)
-    if(MSVC)
-        target_compile_options(neuriplo-tasks-vision-opencv PRIVATE /W4)
-        if(WERROR)
-            target_compile_options(neuriplo-tasks-vision-opencv PRIVATE /WX)
-        endif()
-    else()
-        target_compile_options(neuriplo-tasks-vision-opencv PRIVATE ${PROJECT_WARNING_FLAGS})
-    endif()
-endif()
-
 # Install rules
 include(GNUInstallDirs)
 
@@ -292,21 +287,6 @@ install(TARGETS ${NEURIPLO_TASKS_INSTALL_TARGETS}
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
 )
-
-if(NEURIPLO_TASKS_WITH_OPENCV)
-    install(TARGETS neuriplo-tasks-vision-opencv
-        EXPORT neuriplo-tasks-opencv-targets
-        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
-        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-        INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
-    )
-    install(EXPORT neuriplo-tasks-opencv-targets
-        FILE neuriplo-tasks-opencv-targets.cmake
-        NAMESPACE neuriplo-tasks::
-        DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/neuriplo-tasks
-    )
-endif()
 
 install(DIRECTORY include/
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
@@ -352,4 +332,3 @@ message(STATUS "  Version: ${PROJECT_VERSION}")
 message(STATUS "  C++ Standard: ${CMAKE_CXX_STANDARD}")
 message(STATUS "  Build tests: ${BUILD_TESTS}")
 message(STATUS "  stb image I/O: ${NEURIPLO_TASKS_WITH_STB}")
-message(STATUS "  OpenCV adapter: ${NEURIPLO_TASKS_WITH_OPENCV}")

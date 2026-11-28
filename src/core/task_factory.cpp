@@ -4,10 +4,12 @@
 #include "neuriplo/tasks/classification/classification_task.hpp"
 #include "neuriplo/tasks/depth_estimation/depth_estimation_task.hpp"
 #include "neuriplo/tasks/gaussian_splatting/gaussian_splatting_task.hpp"
+#include "neuriplo/tasks/gaze_estimation/gaze_estimation_task.hpp"
 #include "neuriplo/tasks/image_understanding/image_understanding_task.hpp"
 #include "neuriplo/tasks/instance_segmentation/instance_segmentation_task.hpp"
 #include "neuriplo/tasks/instance_segmentation/segmentation_postprocessor.hpp"
 #include "neuriplo/tasks/keypoint_matching/keypoint_matching_task.hpp"
+#include "neuriplo/tasks/monocular_3d_detection/monocular_3d_detection_task.hpp"
 #include "neuriplo/tasks/object_detection/object_detection_task.hpp"
 #include "neuriplo/tasks/open_vocab_detection/open_vocab_detection_task.hpp"
 #include "neuriplo/tasks/optical_flow/optical_flow_postprocessor.hpp"
@@ -41,6 +43,8 @@ enum class TaskFamily : uint8_t {
     OpticalFlow,
     ImageUnderstanding,
     KeypointMatching,
+    GazeEstimation,
+    Monocular3DDetection,
 };
 
 struct TaskDescriptor {
@@ -78,6 +82,19 @@ std::unique_ptr<TaskInterface> createDetectionTask([[maybe_unused]] const std::s
                                                  config.nms_threshold);
 }
 
+std::unique_ptr<TaskInterface> createGazeTask([[maybe_unused]] const std::string& model_type,
+                                              const std::string& normalized, const ModelInfo& model_info,
+                                              const TaskConfig& /*config*/) {
+    return std::make_unique<GazeEstimationTask>(model_info, normalized);
+}
+
+std::unique_ptr<TaskInterface> createMonocular3DTask([[maybe_unused]] const std::string& model_type,
+                                                     const std::string& normalized, const ModelInfo& model_info,
+                                                     const TaskConfig& config) {
+    return std::make_unique<Monocular3DDetectionTask>(model_info, normalized, config.confidence_threshold,
+                                                      config.nms_threshold);
+}
+
 const std::vector<TaskDescriptor>& taskDescriptors() {
     static const std::vector<TaskDescriptor> descriptors = {
         // Instance segmentation before generic YOLO / EdgeCrafter detection.
@@ -108,6 +125,15 @@ const std::vector<TaskDescriptor>& taskDescriptors() {
         // YOLO depth before generic YOLO detection.
         {"YoloDepthEstimation", TaskFamily::DepthEstimation,
          [](const std::string& normalized) { return startsWith(normalized, "yolo") && contains(normalized, "depth"); },
+         []([[maybe_unused]] const std::string& model_type, const std::string& normalized, const ModelInfo& model_info,
+            const TaskConfig&) { return std::make_unique<DepthEstimationTask>(model_info, normalized); }},
+
+        // Depth Anything 3 relative-depth models. Metric/nested variants reach
+        // DepthEstimationTask, whose constructor rejects them with the reason.
+        {"DepthAnything3", TaskFamily::DepthEstimation,
+         [](const std::string& normalized) {
+             return contains(normalized, "depthanything3") || startsWith(normalized, "da3");
+         },
          []([[maybe_unused]] const std::string& model_type, const std::string& normalized, const ModelInfo& model_info,
             const TaskConfig&) { return std::make_unique<DepthEstimationTask>(model_info, normalized); }},
 
@@ -178,7 +204,9 @@ const std::vector<TaskDescriptor>& taskDescriptors() {
         // Video classification aliases.
         {"VideoClassification", TaskFamily::VideoClassification,
          [](const std::string& normalized) {
-             return normalized == "videomae" || normalized == "vivit" || normalized == "timesformer";
+             return normalized == "videomae" || normalized == "vivit" || normalized == "timesformer" ||
+                    startsWith(normalized, "pevideo") || startsWith(normalized, "vjepa") ||
+                    startsWith(normalized, "videoprism");
          },
          []([[maybe_unused]] const std::string& model_type, const std::string& normalized, const ModelInfo& model_info,
             const TaskConfig& config) {
@@ -197,7 +225,7 @@ const std::vector<TaskDescriptor>& taskDescriptors() {
         {"KeypointMatching", TaskFamily::KeypointMatching,
          [](const std::string& normalized) {
              return startsWith(normalized, "superglue") || startsWith(normalized, "lightglue") ||
-                    startsWith(normalized, "matchanything");
+                    startsWith(normalized, "matchanything") || startsWith(normalized, "flexglue");
          },
          []([[maybe_unused]] const std::string& model_type, const std::string& normalized, const ModelInfo& model_info,
             const TaskConfig& config) {
@@ -214,6 +242,24 @@ const std::vector<TaskDescriptor>& taskDescriptors() {
             const ModelInfo& model_info, const TaskConfig& config) {
              return std::make_unique<ImageUnderstandingTask>(model_info, model_type, config);
          }},
+
+        // Gaze estimation aliases. All routed families contain "gaze", so one
+        // matcher covers "gaze", "ethxgaze", and "gazetr" prefixes.
+        {"GazeEstimation", TaskFamily::GazeEstimation,
+         [](const std::string& normalized) {
+             return normalized == "gaze" || startsWith(normalized, "ethxgaze") || startsWith(normalized, "gazetr") ||
+                    contains(normalized, "gaze");
+         },
+         createGazeTask},
+
+        // Monocular 3D detection aliases. "urbanomni" covers "urbanomnidetect"
+        // and later revisions by prefix.
+        {"Monocular3DDetection", TaskFamily::Monocular3DDetection,
+         [](const std::string& normalized) {
+             return startsWith(normalized, "urbanomni") || startsWith(normalized, "monocular3d") ||
+                    normalized == "mono3d";
+         },
+         createMonocular3DTask},
     };
 
     return descriptors;

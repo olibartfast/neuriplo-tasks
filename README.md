@@ -10,13 +10,15 @@ A set of framework-agnostic computer vision algorithms including common pre-proc
 ## Features
 
 - **Object Detection**: YOLO (v4-v12, yolo26), YOLO-World (fixed vocabulary), RT-DETR family (RT-DETR v1/v2/v4, D-FINE, DEIM v1/v2), YOLO-NAS, RF-DETR, EdgeCrafter
-- **Instance Segmentation**: YOLOv5/v8/v11-seg, YOLOv10-seg, YOLO26-seg, RF-DETR-Seg, EdgeCrafter; mask output by default or framework-neutral polygons on request
+- **Instance Segmentation**: YOLOv5/v8-seg, YOLO11-seg, YOLOv10-seg, YOLO26-seg, RF-DETR-Seg, EdgeCrafter; mask output by default or framework-neutral polygons on request
 - **Classification**: Torchvision (ResNet, EfficientNet, etc.), TensorFlow/Keras Models, Vision Transformers (ViT)
-- **Video Classification**: VideoMAE, ViViT, TimeSformer
+- **Video Classification**: VideoMAE, ViViT, TimeSformer, V-JEPA 2, VideoPrism, PE Video (fixed-vocabulary export)
 - **Optical Flow**: RAFT
-- **Keypoint Matching**: SuperGlue (image pair → matched keypoints, decoded); LightGlue and MatchAnything routed, decoders pending verified ONNX contracts
-- **Pose Estimation**: YOLO pose (v5/v8/v11/v26), ViTPose, EdgeCrafter, RF-DETR keypoint pose
-- **Depth Estimation**: Depth Anything V2, YOLO26 Depth
+- **Keypoint Matching**: SuperGlue, LightGlue and FlexGlue (image pair → matched keypoints, decoded); MatchAnything routed, decoder pending a verified ONNX contract
+- **Pose Estimation (2D Human Pose)**: YOLO pose (v5/v8/v11/v26), ViTPose, EdgeCrafter, RF-DETR keypoint pose
+- **Monocular 3D Detection**: UrbanOmniDetect-style projected cuboids (single YOLO-pose tensor: 2D box + 8 projected corners, verified against a real export)
+- **Gaze Estimation**: ETH-XGaze-style appearance-based gaze (pitch/yaw radians or 3D vector, ImageNet 224 face crop)
+- **Depth Estimation**: Depth Anything V2, Depth Anything 3 (relative depth), YOLO26 Depth
 - **Open-Vocabulary Detection**: OWLv2 / OWL-ViT style text-conditioned detection; Grounding DINO; YOLO-World (fixed vocabulary)
 - **Gaussian Splatting**: LGM, LGM-mini, GRM (feed-forward image → 3D Gaussians)
 - **Image Understanding (VLM)**: Gemma 4 and compatible vision-language models via llama.cpp (image captioning, visual Q&A)
@@ -25,7 +27,7 @@ A set of framework-agnostic computer vision algorithms including common pre-proc
 - **Unified Tensor Interface**: Simplified API using `Tensor` struct that encapsulates data and shape information
 
 
-## Two Ways to Use neuriplo-tasks
+## Usage Patterns
 
 ### 1. Direct Preprocessor/Postprocessor Usage (Flexible)
 
@@ -51,6 +53,7 @@ auto preprocessed = yolo_prep.preprocess({image});
 // Create postprocessor instance (reusable)
 YoloPostprocessor postprocessor(
     ObjectDetectionTask::ModelType::YOLO_STANDARD,
+    vision::Size(640, 640), // must match the preprocessor input size
     0.25f, // confidence threshold
     0.45f  // NMS threshold
 );
@@ -125,7 +128,9 @@ that normalize in-graph. Any other image-input type, image inputs that disagree,
 or `UInt8` on preprocessing with its own float normalization (RAFT, VideoMAE,
 ViViT, TimeSformer) throws `std::invalid_argument` when the task is created.
 
-### 3. Batch Processing Utilities
+## Batch and Pipeline Utilities
+
+### Batch Processing Utilities
 
 Helpers for running **N independent images** through the same task without reimplementing
 batch metadata or per-domain split logic.
@@ -168,10 +173,10 @@ BatchPostprocessOutput post =
 // Detection: variable detections per image; post.batch_size stays N.
 ```
 
-Set `ModelInfo.max_batch_size_` so `batchPreprocess` / `batchPostprocess` reject oversized
+Set `ModelInfo::max_batch_size_` so `batchPreprocess` / `batchPostprocess` reject oversized
 batches. `batch_size_` is a consumer hint for the inference request.
 
-### 4. Task Pipeline Utilities
+### Task Pipeline Utilities
 
 `TaskPipeline` composes explicit `Result` stages without hiding inference engine boundaries.
 Use it for workflows such as detection → pose or detection → segmentation after each model
@@ -199,22 +204,25 @@ auto next_results = pipeline.run(detection_results);
 ```cmake
 add_subdirectory(neuriplo-tasks)
 target_link_libraries(your_target neuriplo-tasks::neuriplo-tasks)
+# Needed only if you use vision::loadImage / saveImage (stb_io.hpp):
+# target_link_libraries(your_target neuriplo-tasks::vision-stb)
 ```
 
 ### As Installed Package
 
 ```bash
 # Install
-mkdir build && cd build
-cmake -DCMAKE_INSTALL_PREFIX=/usr/local ..
-cmake --build .
-sudo cmake --install .
+cmake -S . -B build -DCMAKE_INSTALL_PREFIX=/usr/local
+cmake --build build
+sudo cmake --install build
 ```
 
 ```cmake
 # In your CMakeLists.txt
 find_package(neuriplo-tasks REQUIRED)
 target_link_libraries(your_target neuriplo-tasks::neuriplo-tasks)
+# Needed only if you use vision::loadImage / saveImage (stb_io.hpp):
+# target_link_libraries(your_target neuriplo-tasks::vision-stb)
 ```
 
 ### Supported Model Types (TaskFactory)
@@ -246,7 +254,7 @@ For EdgeCrafter detection export details, see [export/detection/edgecrafter/READ
 **Instance Segmentation:**
 - `"ecseg"` - EdgeCrafter segmentation (any string starting with `ecseg` or `edgecrafter` and containing `seg`)
 - `"yoloseg"`, `"yolo-seg"`, `"yolov8-seg"` - YOLOv5/YOLOv8/YOLO11-style segmentation
-- `"yolov10seg"`- YOLOv10
+- `"yolov10seg"` - YOLOv10
 - `"yolo26seg"` - YOLO26
 - `"rfdetrseg"` - RF-DETR
 
@@ -265,6 +273,9 @@ Any model type starting with `resnet` (e.g. `resnet50`) or containing `tensorflo
 - `"videomae"` - VideoMAE
 - `"vivit"` - ViViT
 - `"timesformer"` - TimeSformer
+- `"pevideo"` - PE Video (any string starting with `pevideo`; classification needs a fixed-vocabulary export, see the export guide)
+- `"vjepa"` - V-JEPA 2 (any string starting with `vjepa`, e.g. `vjepa2-vitl-fpc16-256-ssv2`)
+- `"videoprism"` - VideoPrism (any string starting with `videoprism`)
 
 **Optical Flow:**
 - `"raft"` - RAFT optical flow
@@ -273,21 +284,26 @@ Any model type starting with `resnet` (e.g. `resnet50`) or containing `tensorflo
 - `"superglue"` - SuperGlue-style end-to-end matching pipelines (any string starting with `superglue`)
 - `"lightglue"` - LightGlue matching pipelines, including the LightGlue-ONNX exports (any string starting with `lightglue`)
 - `"matchanything"` - MatchAnything detector-free matchers (EfficientLoFTR / RoMa backbones; any string starting with `matchanything`)
+- `"flexglue"` - FlexGlue sparse matcher (descriptor + matcher; any string starting with `flexglue`)
 
 One image pair per call — `getRequiredFrames()` returns 2. Results are `KeypointMatching` entries containing source/target keypoints and matched index pairs.
 
 `"superglue"` covers end-to-end `SuperGlueForKeypointMatching` exports (transformers/Optimum, e.g. `magic-leap-community/superglue_outdoor`). Those take the pair as **one** rank-5 input `pixel_values [1, 2, 3, 480, 640]` — grayscale replicated across three channels in `[0, 1]` — so `preprocess()` returns **one** packed buffer, source image first, and every buffer maps 1:1 onto a model input. Keypoints come back normalized (`x / width`, `y / height`) and are rescaled to each original image; matches at or below `TaskConfig::confidence_threshold` (default 0.25) are dropped, as are masked-out padding keypoints. The export carries no SuperPoint detector score, so `Keypoint::confidence` is 0 — use `KeypointMatch::score` for match quality.
 
-**LightGlue and MatchAnything decoding is not implemented yet**: their postprocessors throw `std::logic_error` until each family's output layout has been verified against a real ONNX export. Matcher-only exports (keypoints and descriptors in — the original SuperGlue matcher) do not fit the image-in task contract and are not supported.
+`"lightglue"` covers end-to-end LightGlue pipelines (extractor and matcher in one graph, e.g. `thomasonzhou/superpoint-lightglue`). Their single input is the pair interleaved on the batch axis, `images [2, C, H, W]`, so `preprocess()` again returns one packed buffer, source first, with the channel count taken from the model input (1 for the SuperPoint pipeline, 3 for ALIKED/DISK variants). Keypoints come back as input-space pixels (int64) and are rescaled to each original image; `matches [M, 3]` rows are `[pair_index, source_index, target_index]`, and rows for other pairs plus scores at or below `TaskConfig::confidence_threshold` are dropped. The decoder needs the model input size (from `ModelInfo`) to rescale correctly.
+
+`"flexglue"` covers the FlexGlue sparse matcher (`flexglue_descriptor.onnx` + `flexglue_matcher.onnx`, v0.1 release). Unlike the end-to-end families this is two models: `preprocess()` returns **two** buffers (source first), one RGB `[0, 1]` descriptor input per image, and the matcher additionally needs externally detected keypoints (any detector, corner convention: top-left pixel center at 0.5, 0.5). Forward those keypoints as `[1, N, 2]` float tensors (source, target) alongside the matcher outputs `matches0 [1, N0]` (int64, index into kpts1 or -1) and `mscores0 [1, N0]`; keypoints already live in original-image pixels so nothing is rescaled, and matches at or below `TaskConfig::confidence_threshold` are dropped. Gating on `min_covisibility` happens inside the matcher graph. The export carries no detector score, so `Keypoint::confidence` is 0 — use `KeypointMatch::score` for match quality.
+
+**MatchAnything decoding is not implemented yet**: its postprocessor throws `std::logic_error` until its output layout has been verified against a real ONNX export. Matcher-only exports (keypoints and descriptors in — the original SuperGlue matcher) do not fit the image-in task contract and are not supported.
 
 For export and verification details, see [export/keypoint_matching/README.md](https://github.com/olibartfast/neuriplo-tasks/blob/master/export/keypoint_matching/README.md).
 
-**Pose Estimation:**
+**Pose Estimation (2D Human Pose):**
 - `"yolov8pose"`, `"yolov8-pose"` - YOLOv8 pose (single-stage, returns bbox + keypoints)
 - `"yolo11pose"`, `"yolo11-pose"` - YOLO11 pose
 - `"yolo26pose"`, `"yolo26-pose"` - YOLO26 pose
 - `"yolov5pose"`, `"yolov5-pose"` - YOLOv5 pose
-- `"rfdetrpose"`, `"rfdetr-pose"`, `"rfdetrkeypoint"`, `"rfdetr-keypoint"`, `"rfdetrkpt"`, `"rfdetr-kpt"` - RF-DETR keypoint pose (single-stage, returns bbox + 17 coco keypoints with visibility and per-keypoint covariance)
+- `"rfdetrpose"`, `"rfdetr-pose"`, `"rfdetrkeypoint"`, `"rfdetr-keypoint"`, `"rfdetrkpt"`, `"rfdetr-kpt"` - RF-DETR keypoint pose (single-stage, returns bbox + 17 COCO keypoints with visibility and per-keypoint covariance)
 - `"vitpose"` - ViTPose (top-down, heatmap-based)
 - `"ecpose"` - EdgeCrafter pose estimation (any string starting with `ecpose`, or `edgecrafter` and containing `pose`)
 
@@ -295,9 +311,30 @@ For EdgeCrafter pose-estimation export details, see [export/pose_estimation/edge
 
 RF-DETR keypoint models output per-keypoint visibility and 2×2 pixel covariance (decoded from Cholesky L via the ONNX `log_l11`, `l21`, `log_l22` channels). Keypoints are filtered by an uncertainty-weighted score fusion that discounts high-covariance predictions.
 
+**Monocular 3D Detection:**
+- `"urbanomni"`, `"urbanomnidetect"` - UrbanOmniDetect v1 projected cuboids, YOLO-pose-style single tensor (any string starting with `urbanomni`)
+- `"urbanomnidetect2"` - UrbanOmniDetect-2, YOLO26 end-to-end rows (any string starting with `urbanomnidetect2`, or containing `v2`/`26` alongside `urbanomni`)
+- `"monocular3d"`, `"mono3d"` - generic aliases (`monocular3d` by prefix, `mono3d` exact)
+
+Input: RGB NCHW float `[B,3,H,W]` (640/1280/1920 to match the checkpoint) with YOLO letterboxing to `[0,1]`. Output is one `output0` tensor: v1 `[B, 4+nc+16, N]` channels-first (`cx, cy, w, h`, class scores, 8× corner `x, y` pairs in input pixels — no per-corner confidence) or kd=3 variants with `x, y, conf` triples, v1 rows `[B, N, 5+nc+8kd]` with objectness, or v2 `[B, N, 30]` end-to-end rows (`x1, y1, x2, y2, score, class_id`, corners). Boxes and corners are mapped back past letterbox padding to the original frame. Results are `Monocular3DDetection` entries with `bbox`, `class_id`, `class_confidence`, 8 `projected_corners` (0-3 ground, 4-7 roof, `i+4` above `i`, 0/3 front face), and `geometry_confidence` as the mean corner confidence (falls back to the detection score when the export carries none). Rows below `TaskConfig::confidence_threshold` (default 0.25) are dropped, then class-agnostic NMS runs.
+
+For export details, see [export/monocular_3d_detection/urbanomnidetect/README.md](https://github.com/olibartfast/neuriplo-tasks/blob/master/export/monocular_3d_detection/urbanomnidetect/README.md).
+
+**Gaze Estimation:**
+- `"gaze"` - generic appearance-based gaze
+- `"ethxgaze"` - ETH-XGaze-style models (any string starting with `ethxgaze`)
+- `"gazetr"` - GazeTR-style models (any string starting with `gazetr`)
+
+Input: normalized face/eye crop RGB NCHW float `[B,3,224,224]` with ImageNet mean/std. Output tensor 0 is `[B,2]` pitch/yaw radians (`[pitch, yaw]`) or `[B,3]` xyz gaze vector; an optional second tensor carries confidence. Direction follows the ETH-XGaze / OpenGaze normalized camera: `direction=[-cos(pitch)sin(yaw), -sin(pitch), -cos(pitch)cos(yaw)]`, with `pitch=asin(-y)`, `yaw=atan2(-x,-z)`. Results are `GazeEstimation` entries with `pitch`, `yaw`, normalized `direction`, and `confidence`.
+
+For export details, see [export/gaze_estimation/eth_xgaze/README.md](https://github.com/olibartfast/neuriplo-tasks/blob/master/export/gaze_estimation/eth_xgaze/README.md).
+
 **Depth Estimation:**
 - `"depth_anything_v2"`, `"depth-anything-v2"` - Depth Anything V2
-- `"yolo-depth"`, `"yolo26n-depth"` - Ultralytics YOLO26 depth models; any YOLO-prefixed model type containing `depth` routes here
+- `"depth_anything_3"`, `"depth-anything-3"`, `"da3"`, `"da3-small"`, `"da3mono-large"` - Depth Anything 3 relative-depth models; any type containing `depthanything3` or starting with `da3` routes here (metric/nested variants are rejected: they need focal-length scaling)
+- `"yolo*depth*"` - YOLO depth (any type starting with `yolo` and containing `depth`, e.g. `yolo26depth`)
+
+Depth Anything 3 expects RGB NCHW float input `[B,3,H,W]` (default 504x504, multiples of 14) normalized to `[0,1]` with ImageNet mean/std. Its exported output is a relative depth map `[B,H,W]` (an optional second `conf` map is currently ignored); postprocessing resizes the map to the original frame. See the [Depth Anything 3 export guide](https://github.com/olibartfast/neuriplo-tasks/blob/master/export/depth_estimation/depth_anything_3/README.md).
 
 YOLO26 depth expects RGB NCHW float input normalized to `[0,1]` with YOLO letterboxing. Its exported output is an unbounded metric-depth map shaped `[B,1,H,W]`; postprocessing removes letterbox padding and resizes the map to the original frame. See the [YOLO depth export guide](https://github.com/olibartfast/neuriplo-tasks/blob/master/export/depth_estimation/yolo_depth/README.md).
 
@@ -337,12 +374,14 @@ For model download and setup details, see [export/image_understanding/ImageUnder
 
 ## Building
 
+Requirements: C++17, CMake >= 3.15. The core `neuriplo-tasks` target has no runtime dependencies.
+
 ```bash
 cmake -S . -B build -DBUILD_TESTS=ON
 cmake --build build --parallel
 ```
 
-The core `neuriplo-tasks` target has no image-library dependency. Link `neuriplo-tasks::vision-stb` for file loading and saving. Enable and link `neuriplo-tasks::vision-opencv` only at an OpenCV consumer boundary. Public task contracts use `vision::Image`, `vision::Size`, and `vision::PixelType`.
+The core `neuriplo-tasks` target has no image-library dependency. Link `neuriplo-tasks::vision-stb` for file loading and saving. Public task contracts use `vision::Image`, `vision::Size`, and `vision::PixelType`.
 
 ### Build Options
 
@@ -352,23 +391,22 @@ The core `neuriplo-tasks` target has no image-library dependency. Link `neuriplo
 | `-DWERROR=ON/OFF` | `OFF` | Treat compiler warnings as errors (used in CI) |
 | `-DSANITIZERS=ON/OFF` | `OFF` | Enable AddressSanitizer + UndefinedBehaviorSanitizer |
 | `-DNEURIPLO_TASKS_WITH_STB=ON/OFF` | `ON` | Build the optional `neuriplo-tasks::vision-stb` image I/O target |
-| `-DNEURIPLO_TASKS_WITH_OPENCV=ON/OFF` | `OFF` | Build the optional `neuriplo-tasks::vision-opencv` interop target |
 
 ### Format Code (Optional)
 
 Install clang-format if needed:
 ```bash
-sudo apt-get install -y clang-format-18
+sudo apt-get install -y clang-format-21
 ```
 
 Check for formatting issues without modifying files:
 ```bash
-find src include tests -name '*.cpp' -o -name '*.hpp' | xargs clang-format-18 --dry-run --Werror
+find src include tests \( -name '*.cpp' -o -name '*.hpp' \) | xargs clang-format-21 --dry-run --Werror
 ```
 
 Apply formatting in place:
 ```bash
-find src include tests -name '*.cpp' -o -name '*.hpp' | xargs clang-format-18 -i
+find src include tests \( -name '*.cpp' -o -name '*.hpp' \) | xargs clang-format-21 -i
 ```
 
 Configuration: `.clang-format` at the project root.
@@ -380,7 +418,7 @@ Install clang-tidy if needed:
 sudo apt-get install -y clang-tidy-18
 ```
 
-`compile_commands.json` is generated automatically in the build directory. Run clang-tidy on all project sources:
+`compile_commands.json` is enabled by default via `CMAKE_EXPORT_COMPILE_COMMANDS` in `CMakeLists.txt`. Run clang-tidy on all project sources:
 ```bash
 cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 find src -name '*.cpp' | xargs clang-tidy-18 -p build
@@ -422,7 +460,7 @@ cmake --build build-san --parallel
 ctest --test-dir build-san --output-on-failure
 ```
 
-Sanitizers catch memory errors, use-after-free, undefined behaviour, and integer overflow at runtime with minimal code changes.
+Sanitizers catch memory errors, use-after-free, undefined behavior, and integer overflow at runtime with minimal code changes.
 
 ### Valgrind (Optional)
 
@@ -472,7 +510,7 @@ cmake --build build
 
 | Tool | Purpose | How to run |
 |------|---------|------------|
-| `clang-format-18` | Code formatting | `find src include tests -name '*.cpp' -o -name '*.hpp' \| xargs clang-format-18 -i` |
+| `clang-format-21` | Code formatting | `find src include tests \( -name '*.cpp' -o -name '*.hpp' \) \| xargs clang-format-21 -i` |
 | `clang-tidy-18` | Static analysis (AST-based) | `find src -name '*.cpp' \| xargs clang-tidy-18 -p build` |
 | `cppcheck` | Static analysis (flow-based) | `cppcheck --enable=warning --std=c++17 -I include src/` |
 | ASan + UBSan | Runtime memory/UB detection | `-DSANITIZERS=ON` at configure time |

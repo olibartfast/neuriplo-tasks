@@ -23,6 +23,10 @@ class YoloPreprocessor : public Preprocessor {
     [[nodiscard]] std::vector<uint8_t> preprocess(const ImageView& image) const override;
 };
 
+// Generic alias matching the header name and README direct-usage example.
+// Canonical type remains YoloPreprocessor.
+using DetectionPreprocessor = YoloPreprocessor;
+
 /**
  * @brief RT-DETR preprocessor (transformer-based detector)
  */
